@@ -1,6 +1,6 @@
 # Findings
 
-Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103 and #104 (To-Recomp/ps2recomp), headless on Linux.
+Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104 and #107 (To-Recomp/ps2recomp), headless on Linux.
 
 ## M0: the discs (ps2-jp)
 
@@ -25,9 +25,11 @@ Run: `game_run SLPS_251.72 --iso ... --headless`.
   3. The idle thread (priority 127) loops on `RotateThreadReadyQueue`; 0.02x real time until a yield with nothing else ready ended the slice (7.5x real time) (#96).
 - Now: `FILESYS.IRX` finds `FILE.FPB` (`lsn 838649`) and `MOVIE.FPB`, reads the archive header, and the EE tells it by SIF command (module handler, command 0) to load 17 more IOP modules out of the archive (offset and size in bytes, compressed: `FILESYS` decompresses). Of those, `sio2man`, `multitap`, `mcman`, `mcserv`, `padman` are stock modules provided natively; `Sound_Device_Library`, `sdr_driver`, `SPU2_Synthesizer_Module`, `Midi_Sequencer_Module`, `SE_Sequence_Input_Module`, `snd_sys/ssq/str/ext/mex/out` and `MAINSYSTEM` run on the IOP processor and start (start function returns 0).
 - Then the EE binds `0x80000901`. The module that serves it is `multitap_manager` (stock, version 2400, which registers `0x80000901` to `0x80000903`): SDK 2.4's libmtap binds one id per call. Served natively as one id per call (#101; the reply layout is the old `0x80000900` handler's, [INFERENCE] that it fits this program), the program binds 901, 903, 904, 905, calls them (function numbers 1, 3, 5, equal to the id minus `0x80000900`), opens the pads and starts `mcserv` (request `0xfe`, then `0x01` getinfo on the virtual card). 150 uploads to video memory (1.18 MB) happen, no primitive is drawn yet, the screen is black.
-- Stops: from about 8.3 s of guest time the virtual clock wraps below zero (about 2^64 ns minus 12.9 s; ps2recomp#105). `MAINSYSTEM` on the IOP waits for the EE to set software register 8 to 6 (the EE has set 2, 3, 4, 5 so far; the registers are the handshake of the start-up).
+- Clock: the wrap at 8.3 s of guest time was in `ps2rt`, not in the game: device reads of an interrupt handler lowered the budget of the interrupted thread (nothing checked it until the handler ended; 16000 handler calls reached INT_MIN) and `Kernel::charge` then moved the clock back (ps2recomp#105, PR #107). Guest time is now monotonic (743 s reached in 40 s of wall time, 6.3x real time).
+- Register 8: the EE sets it itself, 2 to 5 during the module loading (0.18 to 0.33 s), then 6 at 1.947 s, 7, 8, 9 by 2.2 s. The 6 follows the last `mcserv` request 0x01 (memory card info, 1.852 s) by 0.1 s: the start-up waits for the card check. `MAINSYSTEM` on the IOP waits for that 6; the IOP side was never the blocker.
+- After that (2.2 s): the EE sends more module-load commands, then streams data from `MOVIE.FPB` (lsn 87440 on, 32 and 64 sector reads) while the IPU decodes (351k commands, 25 frames' worth of macroblocks, 9 decode errors). The stream stops at 8.4 s (three more reads at 19 s, then none) and nothing is on the screen: 5205 primitives, 4920 pixels, displayed framebuffer (`DISPFB2`, 640 wide, 32 bit) all black, the picture the movie writes to video memory is a thin garbled band. Not green.
 
-Next, in order: ps2recomp#105 (the clock), then what sets register 8 to 6 on the EE side (profile the EE after the memory card check), then the first overlay.
+Next, in order: why the movie stream stalls (the audio side of the movie player, `snd_str`, is the first suspect: the SPU2 shows no AutoDMA and 1.5 MB to the chip), where the decoded frames go (compare with the Tales of Symphonia movie player in `ps2recomp`), then the first overlay.
 
 ### Overlays
 
