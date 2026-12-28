@@ -1,0 +1,79 @@
+# Known dumps for Tales of Destiny 2 (PlayStation 2, Namco 2002). Format 1, same shape as toa-recomp/dumps.toml.
+#
+# kind = "retail"  Original image, Redump verified (whole-file SHA-1).
+# kind = "patch"   Fan-patched image of a retail one (English translation). Listed so a prepare step can recognise it; the patch
+#                  and the base image are never distributed here.
+#
+# A release is the unit the launcher installs: one platform and one region.
+# status: "planned" (nothing done), "analysis" (header and executable inspected), "alpha" (a prepare step builds it from the image
+# and the prepared build reaches the title screen).
+
+format = 1
+
+[[release]]
+id = "ps2-jp"
+platform = "playstation-2"
+region = "Japan, Asia"
+title = "Tales of Destiny 2"
+serial = "SLPS-25172"
+status = "analysis"
+cpu = "R5900"
+
+[[release.dump]]
+name = "Tales of Destiny 2 (Japan, Asia).iso"
+kind = "retail"
+source = "Redump"
+size = 3234004992
+crc32 = "359DE692"
+sha1 = "3b2be72b751607a7a2a56d62feec71584b4b8c72"
+
+[[release]]
+id = "ps2-jp-best"
+platform = "playstation-2"
+region = "Japan"
+title = "Tales of Destiny 2 (Mega Hits!, PlayStation 2 the Best)"
+serial = "SLPS-72502"
+status = "planned"
+cpu = "R5900"
+
+[[release.dump]]
+name = "Tales of Destiny 2 (Japan) (Mega Hits!).iso"
+kind = "retail"
+source = "Redump"
+size = 3054698496
+crc32 = "BD191195"
+sha1 = "4ca7d7947ff67c93b614db8639c2036133bf1f29"
+
+[[release]]
+id = "ps2-asia"
+platform = "playstation-2"
+region = "Asia"
+title = "Tales of Destiny 2"
+serial = "SCAJ-20028"
+status = "planned"
+cpu = "R5900"
+
+[[release.dump]]
+name = "Tales of Destiny 2 (Asia).iso"
+kind = "retail"
+source = "Redump"
+size = 3016949760
+crc32 = "70009178"
+sha1 = "ef412ad89ecbd494e59a4d0e16c2da064bd7c8fc"
+
+[[release]]
+id = "ps2-kr"
+platform = "playstation-2"
+region = "Korea"
+title = "Tales of Destiny 2"
+serial = "SCKA-20008"
+status = "planned"
+cpu = "R5900"
+
+[[release.dump]]
+name = "Tales of Destiny 2 (Korea).iso"
+kind = "retail"
+source = "Redump"
+size = 3031531520
+crc32 = "3EB1E572"
+sha1 = "529f5b58f789b9615297f78372c564e7298abb44"
