@@ -1,6 +1,6 @@
 # Findings
 
-Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100 (To-Recomp/ps2recomp), headless on Linux.
+Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103 and #104 (To-Recomp/ps2recomp), headless on Linux.
 
 ## M0: the discs (ps2-jp)
 
@@ -24,9 +24,10 @@ Run: `game_run SLPS_251.72 --iso ... --headless`.
   2. `FILESYS.IRX` imports 12 `cdvdman` functions and `modload` start/load; none existed on the IOP processor side (#97).
   3. The idle thread (priority 127) loops on `RotateThreadReadyQueue`; 0.02x real time until a yield with nothing else ready ended the slice (7.5x real time) (#96).
 - Now: `FILESYS.IRX` finds `FILE.FPB` (`lsn 838649`) and `MOVIE.FPB`, reads the archive header, and the EE tells it by SIF command (module handler, command 0) to load 17 more IOP modules out of the archive (offset and size in bytes, compressed: `FILESYS` decompresses). Of those, `sio2man`, `multitap`, `mcman`, `mcserv`, `padman` are stock modules provided natively; `Sound_Device_Library`, `sdr_driver`, `SPU2_Synthesizer_Module`, `Midi_Sequencer_Module`, `SE_Sequence_Input_Module`, `snd_sys/ssq/str/ext/mex/out` and `MAINSYSTEM` run on the IOP processor and start (start function returns 0).
-- Then the EE binds the SIF RPC server `0x80000901` and gets nothing, forever. No module has registered it yet (only `0x80000701`, the sound driver). 150 uploads to video memory (1.18 MB) happen, no primitive is drawn, the screen is black.
+- Then the EE binds `0x80000901`. The module that serves it is `multitap_manager` (stock, version 2400, which registers `0x80000901` to `0x80000903`): SDK 2.4's libmtap binds one id per call. Served natively as one id per call (#101; the reply layout is the old `0x80000900` handler's, [INFERENCE] that it fits this program), the program binds 901, 903, 904, 905, calls them (function numbers 1, 3, 5, equal to the id minus `0x80000900`), opens the pads and starts `mcserv` (request `0xfe`, then `0x01` getinfo on the virtual card). 150 uploads to video memory (1.18 MB) happen, no primitive is drawn yet, the screen is black.
+- Stops: from about 8.3 s of guest time the virtual clock wraps below zero (about 2^64 ns minus 12.9 s; ps2recomp#105). `MAINSYSTEM` on the IOP waits for the EE to set software register 8 to 6 (the EE has set 2, 3, 4, 5 so far; the registers are the handshake of the start-up).
 
-Next, in order: find who registers `0x80000901` (the `MAINSYSTEM` module's two threads wait in `DelayThread`; read its code from IOP memory), then the EE side of `FILESYS`'s own protocol; then the overlays.
+Next, in order: ps2recomp#105 (the clock), then what sets register 8 to 6 on the EE side (profile the EE after the memory card check), then the first overlay.
 
 ### Overlays
 
