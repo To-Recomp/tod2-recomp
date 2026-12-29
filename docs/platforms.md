@@ -1,6 +1,6 @@
 # Findings
 
-Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104, #107 and #109 (To-Recomp/ps2recomp), headless on Linux.
+Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104, #107, #109 and #114 (To-Recomp/ps2recomp), headless on Linux.
 
 ## M0: the discs (ps2-jp)
 
@@ -29,9 +29,10 @@ Run: `game_run SLPS_251.72 --iso ... --headless`.
 - Register 8: the EE sets it itself, 2 to 5 during the module loading (0.18 to 0.33 s), then 6 at 1.947 s, 7, 8, 9 by 2.2 s. The 6 follows the last `mcserv` request 0x01 (memory card info, 1.852 s) by 0.1 s: the start-up waits for the card check. `MAINSYSTEM` on the IOP waits for that 6; the IOP side was never the blocker.
 - After that (2.2 s): the EE sends more module-load commands, then streams the first movie from `MOVIE.FPB` (lsn 87440 on, 32, 64 and 96 sector reads; MPEG-2 program stream, 640x448, fades in from black: ffmpeg reads its first 30 frames as black to near-black) while the IPU decodes, from about 8.3 s of guest time.
 - Why the stream stopped at 8.4 s: a handler on the EE (function `0x1715c8`, a wait on a DMA channel's STR bit with a 16 M iteration timeout) ran with a budget of 2^30 polls and no slices; the channel completes only when the kernel advances the devices, which never happened inside the handler, so the spin skip charged the whole budget: 10.7 s of guest time per call (ps2recomp#108, PR #109: handlers run in slices like threads). The stream now reads until 9.37 s.
-- Now: the movie decoder thread (priority 96) ends at about 9.4 s. The IPU counts 9 decode errors from the first P picture on (invalid macroblock_address_increment at the very first macroblock: the stream position is wrong already; ps2recomp#110). 47 CSC commands output almost only black, as the frames are, so the screen shows nothing yet either way. Not green.
+- The IPU errors were not the IPU's (ps2recomp#110, PR #114). The player (EE code) keeps the movie's elementary stream in a ring of 256 blocks of 2 KB (a table of 256 `ref` tags, filled in order) and feeds channel 4 with a chain that ends on a `refe` tag at the last valid block; to continue it reads D4_TADR and starts the next chain there. `ps2rt` left TADR at tag + 16 + QWC*16 after a `refe` instead of tag + 16, so the next chain started 128 blocks (256 KB) too far, in blocks that held a later part of the stream. Found by `game_run --ipu-trace` (commands, channel 4 segments and the bytes the IPU took) and a byte comparison of that stream with the one ffmpeg demultiplexes from `MOVIE.FPB`: they agree until the first chain restart. Also fixed: a CHCR write with STR set while the old channel 4 transfer still had quadwords queued delivered them first (the rest of a 430 KB frame that the player sends for colour conversion, in two CSC commands of 1023 and 97 macroblocks, reached the bitstream parser).
+- Now: 0 decode errors in the movie's pictures, the opening movie plays on screen (screenshots at 13.5, 25 and 59 s). Not green: the last 4 macroblock columns (x 576 to 640) of later frames show other picture content (ps2recomp#115), and the picture was compared with ffmpeg's frame by eye only.
 
-Next, in order: ps2recomp#110 (compare the command stream of the first P picture with ffmpeg's parse), then what the game does after the movie (profile and IOP log after 9.4 s: only SIF command 2 every 21 s), then the first overlay.
+Next, in order: ps2recomp#115, then what the game does after the movie, then the first overlay.
 
 ### Overlays
 
