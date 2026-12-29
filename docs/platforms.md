@@ -1,6 +1,6 @@
 # Findings
 
-Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104 and #107 (To-Recomp/ps2recomp), headless on Linux.
+Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104, #107 and #109 (To-Recomp/ps2recomp), headless on Linux.
 
 ## M0: the discs (ps2-jp)
 
@@ -27,9 +27,11 @@ Run: `game_run SLPS_251.72 --iso ... --headless`.
 - Then the EE binds `0x80000901`. The module that serves it is `multitap_manager` (stock, version 2400, which registers `0x80000901` to `0x80000903`): SDK 2.4's libmtap binds one id per call. Served natively as one id per call (#101; the reply layout is the old `0x80000900` handler's, [INFERENCE] that it fits this program), the program binds 901, 903, 904, 905, calls them (function numbers 1, 3, 5, equal to the id minus `0x80000900`), opens the pads and starts `mcserv` (request `0xfe`, then `0x01` getinfo on the virtual card). 150 uploads to video memory (1.18 MB) happen, no primitive is drawn yet, the screen is black.
 - Clock: the wrap at 8.3 s of guest time was in `ps2rt`, not in the game: device reads of an interrupt handler lowered the budget of the interrupted thread (nothing checked it until the handler ended; 16000 handler calls reached INT_MIN) and `Kernel::charge` then moved the clock back (ps2recomp#105, PR #107). Guest time is now monotonic (743 s reached in 40 s of wall time, 6.3x real time).
 - Register 8: the EE sets it itself, 2 to 5 during the module loading (0.18 to 0.33 s), then 6 at 1.947 s, 7, 8, 9 by 2.2 s. The 6 follows the last `mcserv` request 0x01 (memory card info, 1.852 s) by 0.1 s: the start-up waits for the card check. `MAINSYSTEM` on the IOP waits for that 6; the IOP side was never the blocker.
-- After that (2.2 s): the EE sends more module-load commands, then streams data from `MOVIE.FPB` (lsn 87440 on, 32 and 64 sector reads) while the IPU decodes (351k commands, 25 frames' worth of macroblocks, 9 decode errors). The stream stops at 8.4 s (three more reads at 19 s, then none) and nothing is on the screen: 5205 primitives, 4920 pixels, displayed framebuffer (`DISPFB2`, 640 wide, 32 bit) all black, the picture the movie writes to video memory is a thin garbled band. Not green.
+- After that (2.2 s): the EE sends more module-load commands, then streams the first movie from `MOVIE.FPB` (lsn 87440 on, 32, 64 and 96 sector reads; MPEG-2 program stream, 640x448, fades in from black: ffmpeg reads its first 30 frames as black to near-black) while the IPU decodes, from about 8.3 s of guest time.
+- Why the stream stopped at 8.4 s: a handler on the EE (function `0x1715c8`, a wait on a DMA channel's STR bit with a 16 M iteration timeout) ran with a budget of 2^30 polls and no slices; the channel completes only when the kernel advances the devices, which never happened inside the handler, so the spin skip charged the whole budget: 10.7 s of guest time per call (ps2recomp#108, PR #109: handlers run in slices like threads). The stream now reads until 9.37 s.
+- Now: the movie decoder thread (priority 96) ends at about 9.4 s. The IPU counts 9 decode errors from the first P picture on (invalid macroblock_address_increment at the very first macroblock: the stream position is wrong already; ps2recomp#110). 47 CSC commands output almost only black, as the frames are, so the screen shows nothing yet either way. Not green.
 
-Next, in order: why the movie stream stalls (the audio side of the movie player, `snd_str`, is the first suspect: the SPU2 shows no AutoDMA and 1.5 MB to the chip), where the decoded frames go (compare with the Tales of Symphonia movie player in `ps2recomp`), then the first overlay.
+Next, in order: ps2recomp#110 (compare the command stream of the first P picture with ffmpeg's parse), then what the game does after the movie (profile and IOP log after 9.4 s: only SIF command 2 every 21 s), then the first overlay.
 
 ### Overlays
 
