@@ -1,6 +1,6 @@
 # Findings
 
-Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104, #107, #109, #114 and #116 (To-Recomp/ps2recomp), headless on Linux.
+Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104, #107, #109, #114, #116 and #118 (To-Recomp/ps2recomp), headless on Linux.
 
 ## M0: the discs (ps2-jp)
 
@@ -33,7 +33,12 @@ Run: `game_run SLPS_251.72 --iso ... --headless`.
 - The strip of stale picture on the right (x 576 to 640, ps2recomp#115) was not the IPU either. The player converts a frame in two chunks from a DMAC channel 3 handler: 1023 macroblocks, then the 97 left (the frame is uploaded to the GS with 28 macroblocks per row, so the last 97 are the right-hand columns of the picture). The kernel held a channel 3 completion that came while the channel was masked and fired it when the player enabled the channel, after the player had acknowledged D_STAT: the handler counted that stale completion as the end of the first chunk and never started the second (46 of 507 frames converted both chunks). The kernel now drops a held completion when its status bit is written back (PR #116).
 - Now: 0 decode errors, both chunks in 507 of 507 frames to 25 s, the picture at 24.9 s within rounding of ffmpeg's frame over the whole width (by eye and by a mean difference per column). Not yet confirmed by the owner, audio and pacing of the movie not examined.
 
-Next, in order: what the game does after the movie, then the first overlay.
+- After the movie (guest time, no input): the first movie plays about 260 s of guest time (4017 frames, 0 decode errors), then the title menu (NEW GAME, CONTINUE, CUSTOM, PREVIEW) appears on black and waits; after about 100 s idle the game plays a second movie (attract mode).
+- Why the menu ignored the pad (ps2recomp#117, PR #118): `ps2rt` wrote `modeConfig = 1` in the pad record of every pad. libpad's `scePadInfoAct` answers 0 below 2, so the game's own pad setup (a state machine per pad, stride 448 bytes, state at +268) took its no-actuator branch and ended in a state whose poll returns 0: the game then used its idle buffer, while the record in EE memory did change (frame counter and buttons). With 2 the setup ends in the ready state and a held Cross shows in the game's pad word. Found by comparing the record, the game's pad struct and the game's `0x10b9e0` against ps2sdk's libpad.
+- With the pad working: Start during the first movie skips it (about 150 s of guest time to the menu), Up moves the cursor, Circle (this is the Japanese release: Circle confirms) selects NEW GAME. Then a movie and, at about 195 s of guest time, `call to 0x002aea80, which is not the start of a recompiled function`: the first overlay. That is where the run stops now.
+- Seen, not examined: on the title screen the logo area (a 512x208 rectangle at the top) shows a dark garbled texture and a grey box sits at the bottom left; the menu text and the star field draw correctly. Not yet known whether it is a texture format, a CLUT or an upload problem, or a picture that the overlay would draw.
+
+Next, in order: the first overlay (below), then the title logo texture.
 
 ### Overlays
 
