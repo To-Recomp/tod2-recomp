@@ -1,6 +1,6 @@
 # Findings
 
-Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104, #107, #109, #114, #116 and #118 (To-Recomp/ps2recomp), headless on Linux.
+Per milestone. Facts about the game's own files are described, never copied. Numbers come from runs of `scripts/ps2-scratch.sh` with the `ps2recomp` branches of PRs #94 to #100, #103, #104, #107, #109, #114, #116, #118 and #123 (To-Recomp/ps2recomp), headless on Linux.
 
 ## M0: the discs (ps2-jp)
 
@@ -35,14 +35,21 @@ Run: `game_run SLPS_251.72 --iso ... --headless`.
 
 - After the movie (guest time, no input): the first movie plays about 260 s of guest time (4017 frames, 0 decode errors), then the title menu (NEW GAME, CONTINUE, CUSTOM, PREVIEW) appears on black and waits; after about 100 s idle the game plays a second movie (attract mode).
 - Why the menu ignored the pad (ps2recomp#117, PR #118): `ps2rt` wrote `modeConfig = 1` in the pad record of every pad. libpad's `scePadInfoAct` answers 0 below 2, so the game's own pad setup (a state machine per pad, stride 448 bytes, state at +268) took its no-actuator branch and ended in a state whose poll returns 0: the game then used its idle buffer, while the record in EE memory did change (frame counter and buttons). With 2 the setup ends in the ready state and a held Cross shows in the game's pad word. Found by comparing the record, the game's pad struct and the game's `0x10b9e0` against ps2sdk's libpad.
-- With the pad working: Start during the first movie skips it (about 150 s of guest time to the menu), Up moves the cursor, Circle (this is the Japanese release: Circle confirms) selects NEW GAME. Then a movie and, at about 195 s of guest time, `call to 0x002aea80, which is not the start of a recompiled function`: the first overlay. That is where the run stops now.
+- With the pad working: Start during the first movie skips it (about 150 s of guest time to the menu), Up moves the cursor, Circle (this is the Japanese release: Circle confirms) selects NEW GAME. With CONTINUE (the default), the game calls the menu overlay at `0x0029bb00`; with NEW GAME, a movie and then the overlay at `0x002aea80`.
 - Seen, not examined: on the title screen the logo area (a 512x208 rectangle at the top) shows a dark garbled texture and a grey box sits at the bottom left; the menu text and the star field draw correctly. Not yet known whether it is a texture format, a CLUT or an upload problem, or a picture that the overlay would draw.
 
-Next, in order: the first overlay (below), then the title logo texture.
+Next, in order: what the game draws after NEW GAME (below, "Overlays"), then the title logo texture.
 
 ### Overlays
 
-The overlays' code is inside `FILE.FPB`, compressed; `ps2-gen` cannot read it from the disc at generation time without the decompressor. Options, to decide when the first overlay is reached: port the decompressor `FILESYS.IRX` carries into a tool (a persistent, game-agnostic `tools/` helper per the collection rules), or let `ps2rt` register overlays at run time from memory after the game itself decompressed them.
+What the executable declares (75 overlay segments, `.DVP.ovlytab`) holds no bytes, and the game does not load them the way a first reading of `FILESYS` suggests:
+
+- `FILE.FPB` is an archive of about 9000 files addressed by id. The table that turns an id into a place is in the executable's data (`0x1dc320` on `ps2-jp`): one word per id, the byte offset in the bits above 6 and the padding after the file in the low 6 bits; a file ends where the next id starts, less its padding. Most files are LZSS streams (9-byte header: type, compressed size, size; types 1 and 3, the ring buffer starts at `0xfee` and `0xfef`, type 3 adds a run-length code for a nibble of 15; `FILESYS.IRX` at `0x4000` and `0x4370` is the decoder) or `SCPK` containers. The overlays are not compressed: each is a raw range of the archive, the code as the game runs it.
+- The game loads them itself. At start-up and at each menu change it asks `FILESYS` (SIF command 0) for files by id into buffers in EE memory; when it needs the overlay it copies the bytes to the load address (`f_00167850`, `f_00167bf0`). The menu overlays are rows 2 to 22 of a table at `0x1f7520` in the executable: `{count, file id, load address, entry}`, 19 different files from id `0x1a8e`, all but one loaded at `0x0029bb00` (so they share one address range), `0x1a9a` at `0x002ab400`.
+- `tools/overlay_lines.py` prints the `overlay` lines of `config/ps2-jp.cfg` from the executable's two tables (`ps2-gen` reads the bytes from the disc: `offset=` and `size=` take a range of `FILE.FPB`, `base=` is the load address). Another release only needs the two table addresses.
+- The NEW GAME overlay is not in that table: file id `0x18a0` (`0x3a850` bytes, code for `0x002aea80` on). Found by following the run: the stop message names the address, `game_run --dump-mem stop ADDR BYTES FILE` writes what the game has loaded there, and the file whose first bytes match is the one. Raw code files in the archive (first words `addiu sp`, many `jr ra`) are few: ids `0x1817`, `0x18a0`, `0x1f77` (the same size as an LZSS-packed file at the start of the archive's data: `0x5368c`) load near `0x002aea80`; `0x2324` to `0x2326` near `0x002ba000`. The other overlays (battle, field events, dungeons) are probably LZSS files; their table is not found yet.
+
+With the 19 menu overlays and file `0x18a0` registered, CONTINUE runs the load menu (the text says there is no save data; Japanese release), and NEW GAME plays its movie and runs the overlay at `0x002aea80`: the run no longer stops. After that the screen is black with a few dark red shapes and stays so (the overlay redraws every frame and waits for the GIF DMA; the profile shows it in its own code, not stuck). What it should draw, and the other overlays, come next.
 
 ## Reproduce
 
