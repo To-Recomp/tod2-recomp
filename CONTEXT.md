@@ -4,9 +4,11 @@
 
 - **Release**: one platform and one region (`ps2-jp`, `ps2-jp-best`, `ps2-asia`, `ps2-kr`); the unit the launcher installs. Listed in `dumps.toml`.
 - **Dump**: a file the player owns that holds a release; `retail` (Redump verified) or `patch` (a fan-patched image of a retail one).
-- **Game executable**: `VENUS.ELF` on the first Japanese disc (`ps2-jp`). Plain statically linked R5900 ELF, 9.9k functions, no symbols.
-- **Boot executable**: the file `SYSTEM.CNF` names (`SLPS_251.72`). On `ps2-jp` a small program (about 2.5k functions) that names the game executable; not translated.
-- **FPB**: the game's two big archives, `FILE.FPB` (game data) and `MOVIE.FPB` (movies), read by sector from the disc at run time.
+- **Game executable**: the file `SYSTEM.CNF` names (`SLPS_251.72` on `ps2-jp`). Plain statically linked R5900 ELF with 75 overlay segments, no symbols, about 2.5k functions in the resident part.
+- **Overlay**: a group of code (menus, battles, field events, dungeons, mini games) the game loads into the region above its resident part from the archive; the ELF declares them (`.DVP.ovlytab`) but holds none of their bytes.
+- **FILESYS**: `FILESYS.IRX`, the IOP module that reads the FPB archives and starts the other IOP modules; runs on the IOP processor of `ps2rt`.
+- **VENUS.ELF**: a second program on the first Japanese disc (network, HDD and virtual-image client); not the game, not translated (ADR 0001).
+- **FPB**: the game's two big archives, `FILE.FPB` (game data, compressed, addressed by byte offset and size) and `MOVIE.FPB` (movies), read by sector from the disc at run time.
 - **Instance**: the player's folder that a prepare step fills for one release.
 - **Toolkit**: the sources of the runtime (`ps2recomp`) the game is built with; ours, nothing game-derived.
 
